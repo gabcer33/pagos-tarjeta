@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pagos con Tarjeta</title>
+<meta name="theme-color" content="#2563eb">
+<meta name="description" content="Control personal de pagos y tarjetas. Todo se guarda solo en tu teléfono.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root{
+    --fondo:#f6f6f4; --tarjeta:#ffffff; --texto:#1c1c1e; --suave:#6b6b70;
+    --azul:#2563eb; --azul-osc:#1e40af; --borde:#e3e3e0; --rojo:#c62828;
+    --verde:#1e7a34; --ambar:#9a6a00; --radio:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:var(--fondo); color:var(--texto); font-size:17px; line-height:1.4;
+    padding:0 14px calc(28px + env(safe-area-inset-bottom)); max-width:560px; margin:0 auto;
+  }
+  header{padding:20px 2px 6px;}
+  header h1{font-size:24px; margin:0 0 2px;}
+  header p{margin:0; color:var(--suave); font-size:14px;}
+  h2{font-size:18px; margin:22px 2px 10px;}
+  .card{
+    background:var(--tarjeta); border:1px solid var(--borde); border-radius:var(--radio);
+    padding:14px 16px; margin-bottom:12px;
+  }
+  .proximo{border-left:6px solid var(--azul);}
+  .proximo .cuando{color:var(--suave); font-size:14px;}
+  .proximo .concepto{font-size:20px; font-weight:700; margin:2px 0;}
+  .proximo .cantidad{font-size:26px; font-weight:800; color:var(--azul-osc);}
+  .total-mes{display:flex; justify-content:space-between; align-items:center;}
+  .total-mes .cifra{font-size:24px; font-weight:800;}
+  .fila-tarjeta{display:flex; justify-content:space-between; align-items:center; width:100%;
+    background:none; border:none; font:inherit; text-align:left; cursor:pointer; padding:2px 0;}
+  .fila-tarjeta .nombre{font-weight:700; font-size:18px;}
+  .fila-tarjeta .detalle{color:var(--suave); font-size:14px;}
+  .fila-tarjeta .sig{font-weight:700; color:var(--azul-osc); text-align:right;}
+  .fila-tarjeta .sig small{display:block; color:var(--suave); font-weight:400; font-size:13px;}
+  .chev{color:var(--suave); font-size:22px; margin-left:8px;}
+  .item{display:flex; justify-content:space-between; gap:10px; align-items:flex-start;}
+  .item .izq{min-width:0;}
+  .item .concepto{font-weight:600;}
+  .item .meta{color:var(--suave); font-size:14px;}
+  .item .cant{font-weight:800; white-space:nowrap;}
+  .vencido{border-left:6px solid var(--rojo);}
+  .vencido .cant, .vencido .cuando{color:var(--rojo);}
+  .hoy{border-left:6px solid var(--ambar);}
+  .badge{display:inline-block; font-size:12px; font-weight:700; padding:1px 8px; border-radius:99px;
+    background:#eef2ff; color:var(--azul-osc); margin-left:6px; vertical-align:middle;}
+  .badge.rec{background:#f3e8ff; color:#6b21a8;}
+  button{font:inherit; cursor:pointer;}
+  .btn{
+    display:block; width:100%; padding:15px; border:none; border-radius:12px;
+    background:var(--azul); color:#fff; font-weight:700; font-size:17px; margin:10px 0;
+  }
+  .btn:active{background:var(--azul-osc);}
+  .btn.sec{background:#fff; color:var(--azul-osc); border:1.5px solid var(--azul);}
+  .btn.chico{display:inline-block; width:auto; padding:9px 14px; font-size:15px; margin:6px 6px 0 0;}
+  .btn.pagar{background:var(--verde);}
+  .btn.peligro{background:#fff; color:var(--rojo); border:1.5px solid var(--rojo);}
+  .acciones{display:flex; flex-wrap:wrap; gap:2px;}
+  .vacio{color:var(--suave); text-align:center; padding:18px 10px;}
+  form label{display:block; font-weight:600; margin:14px 0 5px; font-size:15px;}
+  form input, form select{
+    width:100%; padding:13px; font:inherit; border:1.5px solid var(--borde);
+    border-radius:10px; background:#fff;
+  }
+  form .dos{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .oculto{display:none !important;}
+  .volver{background:none; border:none; color:var(--azul-osc); font-weight:700; font-size:16px; padding:10px 0;}
+  .nota{color:var(--suave); font-size:13px; margin-top:8px;}
+  .seccion-form{background:var(--tarjeta); border:1px solid var(--borde); border-radius:var(--radio); padding:6px 16px 16px; margin-bottom:12px;}
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(80px);
+    background:#1c1c1e; color:#fff; padding:12px 18px; border-radius:99px; font-size:15px;
+    opacity:0; transition:all .25s; pointer-events:none; max-width:88vw; text-align:center; z-index:50;
+  }
+  .toast.ver{opacity:1; transform:translateX(-50%) translateY(0);}
+  .pie{color:var(--suave); font-size:13px; text-align:center; margin-top:26px;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>💳 Pagos con tarjeta</h1>
+  <p>Todo se guarda solo en tu teléfono. Sin cuentas, sin internet.</p>
+</header>
+
+<!-- ============ VISTA PRINCIPAL ============ -->
+<main id="vista-inicio">
+  <section id="bloque-proximo"></section>
+
+  <div class="card total-mes">
+    <div>
+      <div style="font-weight:700;">Total de este mes</div>
+      <div class="nota" style="margin:0;">Lo que vence en <span id="nombre-mes"></span></div>
+    </div>
+    <div class="cifra" id="total-mes">$0</div>
+  </div>
+
+  <h2>Mis tarjetas</h2>
+  <section id="lista-tarjetas"></section>
+  <button class="btn sec" id="btn-nueva-tarjeta">+ Agregar tarjeta</button>
+
+  <div id="bloque-vencidos"></div>
+
+  <h2>Próximos pagos</h2>
+  <section id="lista-proximos"></section>
+
+  <h2>Registrar</h2>
+  <button class="btn" id="btn-nueva-compra">+ Compra o pago</button>
+  <button class="btn sec" id="btn-nuevo-recurrente">+ Recurrente domiciliado</button>
+
+  <div id="bloque-recurrentes"></div>
+
+  <h2>Respaldo de mis datos</h2>
+  <div class="card">
+    <p style="margin:0 0 4px;">Guarda una copia de tus tarjetas y pagos en un archivo. Si cambias de teléfono, con ese archivo recuperas todo.</p>
+    <button class="btn sec" id="btn-respaldar">⬇️ Descargar respaldo</button>
+    <button class="btn sec" id="btn-restaurar">⬆️ Restaurar respaldo</button>
+    <input type="file" id="archivo-respaldo" accept=".json,application/json" class="oculto">
+    <p class="nota">El respaldo es un archivo tuyo: guárdalo donde quieras. La app no sube tus datos a ningún lado.</p>
+  </div>
+
+  <p class="pie">Tus datos viven solo en este teléfono.<br>Descarga tu respaldo de vez en cuando para no perderlos.</p>
+</main>
+
+<!-- ============ VISTA DE UNA TARJETA ============ -->
+<main id="vista-tarjeta" class="oculto">
+  <button class="volver" id="btn-volver">← Volver</button>
+  <h1 id="titulo-tarjeta" style="font-size:23px; margin:4px 0 2px;"></h1>
+  <p id="sub-tarjeta" style="color:var(--suave); margin:0 0 8px; font-size:15px;"></p>
+  <h2>Movimientos de esta tarjeta</h2>
+  <section id="movs-tarjeta"></section>
+  <button class="btn peligro" id="btn-borrar-tarjeta">Borrar esta tarjeta</button>
+  <p class="nota">Al borrar la tarjeta también se borran sus compras y recurrentes.</p>
+</main>
+
+<!-- ============ FORMULARIOS ============ -->
+<div id="capa-form" class="oculto">
+  <button class="volver" id="btn-cancelar-form">← Cancelar</button>
+
+  <form id="form-tarjeta" class="seccion-form oculto">
+    <h2 style="margin-top:12px;">Nueva tarjeta</h2>
+    <label>Nombre de la tarjeta
+      <input id="t-nombre" type="text" placeholder="Ej. BBVA" required>
+    </label>
+    <div class="dos">
+      <label>Día de corte
+        <input id="t-corte" type="number" min="1" max="31" inputmode="numeric" placeholder="Ej. 5" required>
+      </label>
+      <label>Día límite de pago
+        <input id="t-limite" type="number" min="1" max="31" inputmode="numeric" placeholder="Ej. 28" required>
+      </label>
+    </div>
+    <p class="nota">Pon los días tal como vienen en tu estado de cuenta. La app no calcula ni cambia tus fechas.</p>
+    <button class="btn" type="submit">Guardar tarjeta</button>
+  </form>
+
+  <form id="form-compra" class="seccion-form oculto">
+    <h2 style="margin-top:12px;">Compra o pago</h2>
+    <label>Concepto
+      <input id="c-concepto" type="text" placeholder="Ej. Computadora, seguro, súper" required>
+    </label>
+    <label>Cantidad total
+      <input id="c-cantidad" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej. 1500" required>
+    </label>
+    <label>Fecha de la compra
+      <input id="c-fecha" type="date" required>
+    </label>
+    <label>¿Cómo se paga?
+      <select id="c-modo">
+        <option value="suelto">Sin tarjeta (pago suelto)</option>
+        <option value="contado">Con tarjeta, de contado</option>
+        <option value="meses">Con tarjeta, a meses sin intereses</option>
+      </select>
+    </label>
+    <div id="c-bloque-tarjeta" class="oculto">
+      <label>Tarjeta
+        <select id="c-tarjeta"></select>
+      </label>
+    </div>
+    <div id="c-bloque-meses" class="oculto">
+      <div class="dos">
+        <label>¿A cuántos meses?
+          <input id="c-meses" type="number" min="2" max="60" inputmode="numeric" placeholder="Ej. 12">
+        </label>
+        <label>Mensualidades ya pagadas
+          <input id="c-pagadas" type="number" min="0" max="59" inputmode="numeric" value="0">
+        </label>
+      </div>
+      <p class="nota">Si es una compra vieja, pon cuántas mensualidades ya pagaste y la app sigue desde ahí.</p>
+    </div>
+    <div id="c-bloque-suelto" class="oculto">
+      <label>Fecha límite para pagar
+        <input id="c-vence" type="date">
+      </label>
+    </div>
+    <button class="btn" type="submit">Guardar</button>
+  </form>
+
+  <form id="form-recurrente" class="seccion-form oculto">
+    <h2 style="margin-top:12px;" id="r-titulo">Recurrente domiciliado</h2>
+    <input type="hidden" id="r-id">
+    <label>Servicio
+      <input id="r-servicio" type="text" placeholder="Ej. Internet, luz, suscripción" required>
+    </label>
+    <label>Cantidad mensual
+      <input id="r-cantidad" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej. 499" required>
+    </label>
+    <div class="dos">
+      <label>Día de cobro (cada mes)
+        <input id="r-dia" type="number" min="1" max="31" inputmode="numeric" placeholder="Ej. 10" required>
+      </label>
+      <label>Tarjeta donde se cobra
+        <select id="r-tarjeta"></select>
+      </label>
+    </div>
+    <p class="nota">Es un solo cargo en cada corte, no una deuda a meses. Cuando marcas pagado el corte, aparece solo el del mes siguiente.</p>
+    <button class="btn" type="submit">Guardar recurrente</button>
+  </form>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ================= Datos (solo en este teléfono) ================= */
+const CLAVE = 'pagosTarjetaV1';
+let datos = cargar();
+
+function cargar() {
+  try {
+    const d = JSON.parse(localStorage.getItem(CLAVE));
+    if (d && Array.isArray(d.tarjetas)) return d;
+  } catch (e) { /* datos nuevos */ }
+  return { tarjetas: [], compras: [], sueltos: [], recurrentes: [] };
+}
+function guardar() { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+/* ================= Fechas ================= */
+function parseF(s) { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function aStr(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + m + '-' + dia;
+}
+function hoyStr() { return aStr(new Date()); }
+function diasEnMes(y, m) { return new Date(y, m + 1, 0).getDate(); }
+function fechaConDia(y, m, dia) { return new Date(y, m, Math.min(dia, diasEnMes(y, m))); }
+function sumarMeses(y, m, n) { const t = m + n; return { y: y + Math.floor(t / 12), m: ((t % 12) + 12) % 12 }; }
+function fmtFecha(s) {
+  return parseF(s).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+function fmtDinero(n) {
+  return '$' + Number(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function esc(t) {
+  return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ============ Reglas de corte y fecha límite ============
+   Se usan SOLO los días que el usuario registró en su tarjeta.
+   Una compra cae en el corte del mes si su día es menor o igual
+   al día de corte; si no, cae en el corte del mes siguiente.
+   La fecha límite es el día límite de ese mismo ciclo. */
+function corteDe(tarjeta, fechaStr) {
+  const f = parseF(fechaStr);
+  if (f.getDate() <= tarjeta.corte) return { y: f.getFullYear(), m: f.getMonth() };
+  return sumarMeses(f.getFullYear(), f.getMonth(), 1);
+}
+function limiteDe(tarjeta, corte) {
+  if (tarjeta.limite > tarjeta.corte) return aStr(fechaConDia(corte.y, corte.m, tarjeta.limite));
+  const sig = sumarMeses(corte.y, corte.m, 1);
+  return aStr(fechaConDia(sig.y, sig.m, tarjeta.limite));
+}
+function tarjetaPorId(id) { return datos.tarjetas.find((t) => t.id === id) || null; }
+
+/* ================= Generar cargos por pagar =================
+   Cada cargo: {llave, tipo, concepto, detalle, cantidad, vence,
+   tarjetaId, tarjetaNombre, accion:{tipo, id, extra}} */
+function generarCargos() {
+  const cargos = [];
+
+  for (const c of datos.compras) {
+    const tar = tarjetaPorId(c.tarjetaId);
+    if (!tar) continue;
+    const corte0 = corteDe(tar, c.fecha);
+    if (c.modo === 'contado') {
+      if (!c.pagado) {
+        cargos.push({
+          llave: 'contado-' + c.id, tipo: 'contado', concepto: c.concepto,
+          detalle: 'Compra de contado · ' + tar.nombre, cantidad: c.cantidad,
+          vence: limiteDe(tar, corte0), tarjetaId: tar.id, tarjetaNombre: tar.nombre,
+          accion: { tipo: 'contado', id: c.id }
+        });
+      }
+    } else if (c.modo === 'meses') {
+      const i = c.pagadas; // siguiente mensualidad sin pagar
+      if (i < c.meses) {
+        const corte = sumarMeses(corte0.y, corte0.m, i);
+        cargos.push({
+          llave: 'meses-' + c.id + '-' + i, tipo: 'meses', concepto: c.concepto,
+          detalle: 'Mensualidad ' + (i + 1) + ' de ' + c.meses + ' · ' + tar.nombre,
+          cantidad: Math.round((c.cantidad / c.meses) * 100) / 100,
+          vence: limiteDe(tar, corte), tarjetaId: tar.id, tarjetaNombre: tar.nombre,
+          accion: { tipo: 'meses', id: c.id }
+        });
+      }
+    }
+  }
+
+  for (const r of datos.recurrentes) {
+    if (!r.activo) continue;
+    const tar = tarjetaPorId(r.tarjetaId);
+    if (!tar) continue;
+    // Buscar el primer periodo (mes) que aún no se marca pagado,
+    // desde el mes en que se creó hasta el mes en curso.
+    const ahora = new Date();
+    let { y, m } = parseYM(r.creadoEn);
+    let periodo = null, fechaCargo = null;
+    while (y < ahora.getFullYear() || (y === ahora.getFullYear() && m <= ahora.getMonth())) {
+      const clave = y + '-' + String(m + 1).padStart(2, '0');
+      if (!r.pagados.includes(clave)) { periodo = clave; fechaCargo = fechaConDia(y, m, r.dia); break; }
+      const s = sumarMeses(y, m, 1); y = s.y; m = s.m;
+    }
+    if (!periodo) {
+      // Todo pagado hasta hoy: el siguiente cargo es el del mes que sigue.
+      const s = sumarMeses(ahora.getFullYear(), ahora.getMonth(), 1);
+      periodo = s.y + '-' + String(s.m + 1).padStart(2, '0');
+      fechaCargo = fechaConDia(s.y, s.m, r.dia);
+    }
+    const corte = corteDe(tar, aStr(fechaCargo));
+    cargos.push({
+      llave: 'rec-' + r.id + '-' + periodo, tipo: 'recurrente', concepto: r.servicio,
+      detalle: 'Recurrente domiciliado · ' + tar.nombre, cantidad: r.cantidad,
+      vence: limiteDe(tar, corte), tarjetaId: tar.id, tarjetaNombre: tar.nombre,
+      accion: { tipo: 'recurrente', id: r.id, extra: periodo }
+    });
+  }
+
+  for (const s of datos.sueltos) {
+    if (s.pagado) continue;
+    cargos.push({
+      llave: 'suelto-' + s.id, tipo: 'suelto', concepto: s.concepto,
+      detalle: 'Pago sin tarjeta', cantidad: s.cantidad, vence: s.vence,
+      tarjetaId: null, tarjetaNombre: null,
+      accion: { tipo: 'suelto', id: s.id }
+    });
+  }
+
+  cargos.sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
+  return cargos;
+}
+function parseYM(s) { const p = s.split('-').map(Number); return { y: p[0], m: p[1] - 1 }; }
+
+/* ================= Marcar pagado ================= */
+function marcarPagado(accion) {
+  if (accion.tipo === 'contado') {
+    const c = datos.compras.find((x) => x.id === accion.id); if (c) c.pagado = true;
+  } else if (accion.tipo === 'meses') {
+    const c = datos.compras.find((x) => x.id === accion.id); if (c && c.pagadas < c.meses) c.pagadas++;
+  } else if (accion.tipo === 'recurrente') {
+    const r = datos.recurrentes.find((x) => x.id === accion.id);
+    if (r && !r.pagados.includes(accion.extra)) r.pagados.push(accion.extra);
+  } else if (accion.tipo === 'suelto') {
+    const s = datos.sueltos.find((x) => x.id === accion.id); if (s) s.pagado = true;
+  }
+  guardar();
+  toast('Marcado como pagado ✓');
+  pintar();
+}
+
+/* ================= Pintar la pantalla ================= */
+const $ = (id) => document.getElementById(id);
+let tarjetaAbierta = null;
+
+function htmlCargo(cargo, conBoton) {
+  const hoy = hoyStr();
+  const clase = cargo.vence < hoy ? 'card item vencido' : (cargo.vence === hoy ? 'card item hoy' : 'card item');
+  const cuando = cargo.vence < hoy ? 'Venció el ' + fmtFecha(cargo.vence)
+    : cargo.vence === hoy ? '¡Vence hoy! ' + fmtFecha(cargo.vence)
+    : 'Vence el ' + fmtFecha(cargo.vence);
+  const badge = cargo.tipo === 'recurrente' ? '<span class="badge rec">Recurrente</span>' : '';
+  const boton = conBoton
+    ? '<div class="acciones"><button class="btn chico pagar" data-pagar="' + cargo.llave + '">Ya pagué</button>'
+      + (cargo.tipo !== 'recurrente'
+        ? '<button class="btn chico peligro" data-borrar-cargo="' + cargo.llave + '">Borrar</button>' : '')
+      + '</div>'
+    : '';
+  return '<div class="' + clase + '"><div class="izq">'
+    + '<div class="concepto">' + esc(cargo.concepto) + badge + '</div>'
+    + '<div class="meta">' + esc(cargo.detalle) + '</div>'
+    + '<div class="meta cuando">' + cuando + '</div>' + boton + '</div>'
+    + '<div class="cant">' + fmtDinero(cargo.cantidad) + '</div></div>';
+}
+
+function pintar() {
+  const cargos = generarCargos();
+  const hoy = hoyStr();
+  const ahora = new Date();
+  const mesActual = ahora.getFullYear() + '-' + String(ahora.getMonth() + 1).padStart(2, '0');
+
+  $('nombre-mes').textContent = ahora.toLocaleDateString('es-MX', { month: 'long' });
+
+  // Próximo pago (el que vence primero, incluidos vencidos)
+  if (cargos.length) {
+    const p = cargos[0];
+    $('bloque-proximo').innerHTML =
+      '<div class="card proximo"><div class="cuando">Próximo pago · ' + (p.vence < hoy ? 'venció el ' : 'vence el ') + fmtFecha(p.vence) + '</div>'
+      + '<div class="concepto">' + esc(p.concepto) + '</div>'
+      + '<div class="cuando">' + esc(p.detalle) + '</div>'
+      + '<div class="cantidad">' + fmtDinero(p.cantidad) + '</div></div>';
+  } else {
+    $('bloque-proximo').innerHTML =
+      '<div class="card proximo"><div class="concepto">Sin pagos pendientes 🎉</div>'
+      + '<div class="cuando">Registra una tarjeta y tus compras para empezar.</div></div>';
+  }
+
+  // Total de este mes (solo lo que vence en el mes en curso)
+  const totalMes = cargos.filter((c) => c.vence.startsWith(mesActual)).reduce((s, c) => s + c.cantidad, 0);
+  $('total-mes').textContent = fmtDinero(totalMes);
+
+  // Tarjetas
+  if (!datos.tarjetas.length) {
+    $('lista-tarjetas').innerHTML = '<div class="card vacio">Todavía no tienes tarjetas registradas.</div>';
+  } else {
+    $('lista-tarjetas').innerHTML = datos.tarjetas.map((t) => {
+      const sig = cargos.find((c) => c.tarjetaId === t.id);
+      const derecha = sig
+        ? '<div class="sig">' + fmtDinero(sig.cantidad) + '<small>' + fmtFecha(sig.vence) + '</small></div>'
+        : '<div class="sig"><small>Sin pagos</small></div>';
+      return '<div class="card"><button class="fila-tarjeta" data-tarjeta="' + t.id + '">'
+        + '<span><span class="nombre">' + esc(t.nombre) + '</span><br>'
+        + '<span class="detalle">Corte día ' + t.corte + ' · Límite día ' + t.limite + '</span></span>'
+        + '<span style="display:flex; align-items:center;">' + derecha + '<span class="chev">›</span></span>'
+        + '</button></div>';
+    }).join('');
+  }
+
+  // Vencidos
+  const vencidos = cargos.filter((c) => c.vence < hoy);
+  $('bloque-vencidos').innerHTML = vencidos.length
+    ? '<h2 style="color:var(--rojo);">⚠️ Vencidos</h2>' + vencidos.map((c) => htmlCargo(c, true)).join('')
+    : '';
+
+  // Próximos pagos: solo el mes en curso, sin meses futuros
+  const proximos = cargos.filter((c) => c.vence >= hoy && c.vence.startsWith(mesActual));
+  $('lista-proximos').innerHTML = proximos.length
+    ? proximos.map((c) => htmlCargo(c, true)).join('')
+    : '<div class="card vacio">No tienes pagos por vencer este mes.</div>';
+
+  // Recurrentes activos
+  const recs = datos.recurrentes.filter((r) => r.activo);
+  $('bloque-recurrentes').innerHTML = recs.length
+    ? '<h2>Recurrentes domiciliados</h2>' + recs.map((r) => {
+        const tar = tarjetaPorId(r.tarjetaId);
+        return '<div class="card item"><div class="izq"><div class="concepto">' + esc(r.servicio) + '</div>'
+          + '<div class="meta">' + fmtDinero(r.cantidad) + ' cada mes · día ' + r.dia + (tar ? ' · ' + esc(tar.nombre) : '') + '</div>'
+          + '<div class="acciones">'
+          + '<button class="btn chico sec" data-editar-rec="' + r.id + '">Editar</button>'
+          + '<button class="btn chico peligro" data-cancelar-rec="' + r.id + '">Cancelar</button>'
+          + '</div></div></div>';
+      }).join('')
+    : '';
+
+  // Vista de tarjeta abierta
+  if (tarjetaAbierta) pintarTarjeta(cargos);
+}
+
+function pintarTarjeta(cargos) {
+  const t = tarjetaPorId(tarjetaAbierta);
+  if (!t) { cerrarTarjeta(); return; }
+  $('titulo-tarjeta').textContent = '💳 ' + t.nombre;
+  $('sub-tarjeta').textContent = 'Corte día ' + t.corte + ' · Día límite de pago ' + t.limite;
+  const suyos = (cargos || generarCargos()).filter((c) => c.tarjetaId === t.id);
+  let html = suyos.length ? suyos.map((c) => htmlCargo(c, true)).join('')
+    : '<div class="card vacio">Esta tarjeta no tiene pagos pendientes.</div>';
+  // Avance de compras a meses de esta tarjeta
+  const aMeses = datos.compras.filter((c) => c.tarjetaId === t.id && c.modo === 'meses');
+  if (aMeses.length) {
+    html += '<h2>Compras a meses</h2>' + aMeses.map((c) =>
+      '<div class="card item"><div class="izq"><div class="concepto">' + esc(c.concepto) + '</div>'
+      + '<div class="meta">Van ' + c.pagadas + ' de ' + c.meses + ' mensualidades pagadas · Total ' + fmtDinero(c.cantidad) + '</div></div></div>'
+    ).join('');
+  }
+  $('movs-tarjeta').innerHTML = html;
+}
+
+/* ================= Navegación ================= */
+function abrirTarjeta(id) {
+  tarjetaAbierta = id;
+  $('vista-inicio').classList.add('oculto');
+  $('capa-form').classList.add('oculto');
+  $('vista-tarjeta').classList.remove('oculto');
+  pintar();
+  window.scrollTo(0, 0);
+}
+function cerrarTarjeta() {
+  tarjetaAbierta = null;
+  $('vista-tarjeta').classList.add('oculto');
+  $('vista-inicio').classList.remove('oculto');
+  pintar();
+}
+function abrirForm(cual) {
+  $('vista-inicio').classList.add('oculto');
+  $('vista-tarjeta').classList.add('oculto');
+  $('capa-form').classList.remove('oculto');
+  for (const f of ['form-tarjeta', 'form-compra', 'form-recurrente']) $(f).classList.add('oculto');
+  $(cual).classList.remove('oculto');
+  window.scrollTo(0, 0);
+}
+function cerrarForm() {
+  $('capa-form').classList.add('oculto');
+  if (tarjetaAbierta) { $('vista-tarjeta').classList.remove('oculto'); }
+  else { $('vista-inicio').classList.remove('oculto'); }
+  pintar();
+}
+function llenarSelectTarjetas(sel) {
+  sel.innerHTML = datos.tarjetas.length
+    ? datos.tarjetas.map((t) => '<option value="' + t.id + '">' + esc(t.nombre) + '</option>').join('')
+    : '<option value="">(Primero agrega una tarjeta)</option>';
+}
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('ver');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('ver'), 2200);
+}
+
+/* ================= Eventos ================= */
+document.addEventListener('click', (e) => {
+  const bPagar = e.target.closest('[data-pagar]');
+  if (bPagar) {
+    const cargo = generarCargos().find((c) => c.llave === bPagar.dataset.pagar);
+    if (cargo) marcarPagado(cargo.accion);
+    return;
+  }
+  const bBorrar = e.target.closest('[data-borrar-cargo]');
+  if (bBorrar) {
+    const cargo = generarCargos().find((c) => c.llave === bBorrar.dataset.borrarCargo);
+    if (cargo && confirm('¿Borrar «' + cargo.concepto + '»? Se quita de tus pagos pendientes.')) {
+      if (cargo.accion.tipo === 'suelto') datos.sueltos = datos.sueltos.filter((x) => x.id !== cargo.accion.id);
+      else datos.compras = datos.compras.filter((x) => x.id !== cargo.accion.id);
+      guardar(); toast('Borrado'); pintar();
+    }
+    return;
+  }
+  const bTar = e.target.closest('[data-tarjeta]');
+  if (bTar) { abrirTarjeta(bTar.dataset.tarjeta); return; }
+  const bEd = e.target.closest('[data-editar-rec]');
+  if (bEd) { editarRecurrente(bEd.dataset.editarRec); return; }
+  const bCan = e.target.closest('[data-cancelar-rec]');
+  if (bCan) {
+    const r = datos.recurrentes.find((x) => x.id === bCan.dataset.cancelarRec);
+    if (r && confirm('¿Cancelar el recurrente «' + r.servicio + '»? Ya no se seguirá cobrando.')) {
+      r.activo = false; guardar(); toast('Recurrente cancelado'); pintar();
+    }
+    return;
+  }
+});
+
+$('btn-volver').addEventListener('click', cerrarTarjeta);
+$('btn-cancelar-form').addEventListener('click', cerrarForm);
+$('btn-nueva-tarjeta').addEventListener('click', () => { $('form-tarjeta').reset(); abrirForm('form-tarjeta'); });
+$('btn-nuevo-recurrente').addEventListener('click', () => {
+  if (!datos.tarjetas.length) { toast('Primero agrega una tarjeta'); return; }
+  $('form-recurrente').reset(); $('r-id').value = ''; $('r-titulo').textContent = 'Recurrente domiciliado';
+  llenarSelectTarjetas($('r-tarjeta')); abrirForm('form-recurrente');
+});
+$('btn-nueva-compra').addEventListener('click', () => {
+  $('form-compra').reset();
+  $('c-fecha').value = hoyStr();
+  $('c-vence').value = hoyStr();
+  llenarSelectTarjetas($('c-tarjeta'));
+  actualizarModoCompra();
+  abrirForm('form-compra');
+});
+$('btn-borrar-tarjeta').addEventListener('click', () => {
+  const t = tarjetaPorId(tarjetaAbierta);
+  if (!t) return;
+  if (!confirm('¿Borrar la tarjeta «' + t.nombre + '» con todas sus compras y recurrentes?')) return;
+  datos.tarjetas = datos.tarjetas.filter((x) => x.id !== t.id);
+  datos.compras = datos.compras.filter((x) => x.tarjetaId !== t.id);
+  datos.recurrentes = datos.recurrentes.filter((x) => x.tarjetaId !== t.id);
+  guardar(); toast('Tarjeta borrada'); cerrarTarjeta();
+});
+
+/* Formulario: tarjeta */
+$('form-tarjeta').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nombre = $('t-nombre').value.trim();
+  const corte = parseInt($('t-corte').value, 10);
+  const limite = parseInt($('t-limite').value, 10);
+  if (!nombre || !(corte >= 1 && corte <= 31) || !(limite >= 1 && limite <= 31)) { toast('Revisa los datos de la tarjeta'); return; }
+  datos.tarjetas.push({ id: uid(), nombre, corte, limite });
+  guardar(); toast('Tarjeta guardada ✓'); cerrarForm();
+});
+
+/* Formulario: compra o pago */
+function actualizarModoCompra() {
+  const modo = $('c-modo').value;
+  $('c-bloque-tarjeta').classList.toggle('oculto', modo === 'suelto');
+  $('c-bloque-meses').classList.toggle('oculto', modo !== 'meses');
+  $('c-bloque-suelto').classList.toggle('oculto', modo !== 'suelto');
+}
+$('c-modo').addEventListener('change', actualizarModoCompra);
+
+$('form-compra').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const concepto = $('c-concepto').value.trim();
+  const cantidad = parseFloat($('c-cantidad').value);
+  const fecha = $('c-fecha').value;
+  const modo = $('c-modo').value;
+  if (!concepto || !(cantidad > 0) || !fecha) { toast('Revisa los datos'); return; }
+  if (modo === 'suelto') {
+    const vence = $('c-vence').value;
+    if (!vence) { toast('Pon la fecha límite del pago'); return; }
+    datos.sueltos.push({ id: uid(), concepto, cantidad, vence, pagado: false });
+  } else {
+    const tarjetaId = $('c-tarjeta').value;
+    if (!tarjetaId) { toast('Primero agrega una tarjeta'); return; }
+    if (modo === 'contado') {
+      datos.compras.push({ id: uid(), concepto, cantidad, fecha, modo: 'contado', tarjetaId, pagado: false });
+    } else {
+      const meses = parseInt($('c-meses').value, 10);
+      let pagadas = parseInt($('c-pagadas').value, 10) || 0;
+      if (!(meses >= 2)) { toast('Pon a cuántos meses es la compra'); return; }
+      if (pagadas < 0) pagadas = 0;
+      if (pagadas > meses) pagadas = meses;
+      datos.compras.push({ id: uid(), concepto, cantidad, fecha, modo: 'meses', tarjetaId, meses, pagadas });
+    }
+  }
+  guardar(); toast('Guardado ✓'); cerrarForm();
+});
+
+/* Formulario: recurrente */
+function editarRecurrente(id) {
+  const r = datos.recurrentes.find((x) => x.id === id);
+  if (!r) return;
+  $('r-id').value = r.id;
+  $('r-titulo').textContent = 'Editar recurrente';
+  $('r-servicio').value = r.servicio;
+  $('r-cantidad').value = r.cantidad;
+  $('r-dia').value = r.dia;
+  llenarSelectTarjetas($('r-tarjeta'));
+  $('r-tarjeta').value = r.tarjetaId;
+  abrirForm('form-recurrente');
+}
+$('form-recurrente').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const servicio = $('r-servicio').value.trim();
+  const cantidad = parseFloat($('r-cantidad').value);
+  const dia = parseInt($('r-dia').value, 10);
+  const tarjetaId = $('r-tarjeta').value;
+  if (!servicio || !(cantidad > 0) || !(dia >= 1 && dia <= 31) || !tarjetaId) { toast('Revisa los datos del recurrente'); return; }
+  const idEd = $('r-id').value;
+  if (idEd) {
+    const r = datos.recurrentes.find((x) => x.id === idEd);
+    if (r) { r.servicio = servicio; r.cantidad = cantidad; r.dia = dia; r.tarjetaId = tarjetaId; }
+    toast('Recurrente actualizado ✓');
+  } else {
+    const ahora = new Date();
+    datos.recurrentes.push({
+      id: uid(), servicio, cantidad, dia, tarjetaId, activo: true, pagados: [],
+      creadoEn: ahora.getFullYear() + '-' + String(ahora.getMonth() + 1).padStart(2, '0')
+    });
+    toast('Recurrente guardado ✓');
+  }
+  guardar(); cerrarForm();
+});
+
+/* ================= Respaldo: descargar y restaurar ================= */
+$('btn-respaldar').addEventListener('click', () => {
+  const paquete = { app: 'pagos-con-tarjeta', version: 1, exportado: new Date().toISOString(), datos };
+  const blob = new Blob([JSON.stringify(paquete, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'respaldo-pagos-tarjeta-' + hoyStr() + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Respaldo descargado ✓');
+});
+$('btn-restaurar').addEventListener('click', () => $('archivo-respaldo').click());
+$('archivo-respaldo').addEventListener('change', (e) => {
+  const archivo = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!archivo) return;
+  archivo.text().then((texto) => {
+    let d = null;
+    try {
+      const p = JSON.parse(texto);
+      d = (p && p.datos) ? p.datos : p;
+    } catch (err) { /* archivo no válido */ }
+    const valido = d && Array.isArray(d.tarjetas)
+      && d.tarjetas.every((t) => t && t.id && t.nombre && t.corte >= 1 && t.limite >= 1);
+    if (!valido) { toast('Ese archivo no es un respaldo de esta app'); return; }
+    const n = d.tarjetas.length;
+    if (!confirm('El respaldo trae ' + n + (n === 1 ? ' tarjeta' : ' tarjetas') + '. ¿Reemplazar los datos de este teléfono con los del respaldo?')) return;
+    datos = {
+      tarjetas: d.tarjetas,
+      compras: Array.isArray(d.compras) ? d.compras : [],
+      sueltos: Array.isArray(d.sueltos) ? d.sueltos : [],
+      recurrentes: Array.isArray(d.recurrentes) ? d.recurrentes : []
+    };
+    guardar(); tarjetaAbierta = null; cerrarTarjeta();
+    toast('Respaldo restaurado ✓');
+  }).catch(() => toast('No pude leer ese archivo'));
+});
+
+/* ================= Arranque ================= */
+pintar();
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* sin conexión o file://: la app igual funciona */ });
+  });
+}
+</script>
+</body>
+</html>
